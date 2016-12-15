@@ -41,6 +41,8 @@ VAA			|8884		|Redis[4]	|VAA服务
 
 	➜  ~ bin/kafka-topics.sh --describe --zookeeper localhost:2181 --topic kanban.resource
   	
+ ***
+ 
  **初始化统计服务数据库**
  
  >初始化Mysql数据库：
@@ -49,7 +51,66 @@ VAA			|8884		|Redis[4]	|VAA服务
  >* username:root
  >* password:dev
  
- **配置Nginx**
+~~~
+CREATE TABLE `kb_event` (
+  `id` char(36) DEFAULT NULL,
+  `board_id` char(36) DEFAULT NULL,
+  `stream_id` char(36) DEFAULT NULL,
+  `unit_id` char(36) DEFAULT NULL,
+  `step_id` char(36) DEFAULT NULL,
+  `from_status_id` char(36) DEFAULT NULL,
+  `to_status_id` char(36) DEFAULT NULL,
+  `event_type` smallint(6) DEFAULT NULL,
+  `event_dttm` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `canceled` tinyint(1) DEFAULT '0',
+  `abandon` tinyint(1) DEFAULT '0'
+) ENGINE=MyISAM DEFAULT CHARSET=utf8;
+
+CREATE TABLE `kb_unit` (
+  `board_id` char(36) DEFAULT NULL,
+  `stream_id` char(36) DEFAULT NULL,
+  `unit_id` char(36) DEFAULT NULL,
+  `lead_time` smallint(6) DEFAULT NULL,
+  `create_dttm` timestamp NULL DEFAULT NULL,
+  `start_dttm` timestamp NULL DEFAULT NULL,
+  `end_dttm` timestamp NULL DEFAULT NULL
+) ENGINE=MyISAM DEFAULT CHARSET=utf8;
+
+
+CREATE TABLE `kb_res_event` (
+  `id` char(36) DEFAULT NULL,
+  `board_id` char(36) DEFAULT NULL,
+  `stream_id` char(36) DEFAULT NULL,
+  `unit_id` char(36) DEFAULT NULL,
+  `step_id` char(36) DEFAULT NULL,
+  `status_id` char(36) DEFAULT NULL,
+  `resource` varchar(200) DEFAULT NULL,
+  `event_type` smallint(6) DEFAULT NULL,
+  `event_dttm` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `canceled` tinyint(1) DEFAULT '0',
+  `abandon` tinyint(1) DEFAULT '0'
+) ENGINE=MyISAM DEFAULT CHARSET=utf8;
+
+
+CREATE TABLE `kb_work` (
+  `board_id` char(36) DEFAULT NULL,
+  `stream_id` char(36) DEFAULT NULL,
+  `unit_id` char(36) DEFAULT NULL,
+  `step_id` char(36) DEFAULT NULL,
+  `status_id` char(36) DEFAULT NULL,
+  `resource` varchar(200) DEFAULT NULL,
+  `work_date` date DEFAULT NULL,
+  `start_dttm` timestamp NULL DEFAULT NULL,
+  `end_dttm` timestamp NULL DEFAULT NULL,
+  `canceled` tinyint(1) DEFAULT '0',
+  `abandon` tinyint(1) DEFAULT '0'
+) ENGINE=MyISAM DEFAULT CHARSET=utf8;
+
+~~~
+
+***
+ 
+**配置Nginx**
  
  	server {
         listen       80;
@@ -76,3 +137,5 @@ VAA			|8884		|Redis[4]	|VAA服务
                 proxy_set_header X-Real-IP $remote_addr;
         }
     }
+ 
+ ***
