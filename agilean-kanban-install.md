@@ -32,13 +32,14 @@ VAA			|8884		|Redis[4]	|VAA服务
 	
 >启动kafka服务
 
+	➜  ~ wget -q http://apache.fayea.com/apache-mirror/kafka/0.8.1/kafka_2.11-0.10.0.0.tgz
+	➜  ~ tar -xzvf kafka_2.11-0.10.0.0.tgz
 	➜  ~ cd /opt/kafka_2.11-0.10.0.0/
 	➜  ~ nohup bin/kafka-server-start.sh config/server.properties &
 
 >开启topic
 
 	➜  ~ bin/kafka-topics.sh --describe --zookeeper localhost:2181 --topic kanban.stream
-
 	➜  ~ bin/kafka-topics.sh --describe --zookeeper localhost:2181 --topic kanban.resource
   	
  ***
@@ -48,8 +49,8 @@ VAA			|8884		|Redis[4]	|VAA服务
  >初始化Mysql数据库：
  
  >* Database:kanban
- >* username:root
- >* password:dev
+ >* username:kanban
+ >* password:kanban
  
 ~~~
 CREATE TABLE `kb_event` (
@@ -139,3 +140,101 @@ CREATE TABLE `kb_work` (
     }
  
  ***
+ 
+ **JDK install**
+ 	
+ ~~~
+➜  ~ wget --no-cookies --no-check-certificate --header "Cookie: gpw_e24=http%3A%2F%2Fwww.oracle.com%2F; oraclelicense=accept-securebackup-cookie" "http://download.oracle.com/otn-pub/java/jdk/8u91-b14/jdk-8u91-linux-x64.tar.gz"
+➜  ~ tar xzf jdk-8u91-linux-x64.tar.gz
+➜  ~ cd jdk1.8.0_91/
+➜  ~ alternatives --install /usr/bin/java java /opt/jdk1.8.0_91/bin/java 2
+➜  ~ alternatives --config java
+➜  ~ java -version
+➜  ~ alternatives --install /usr/bin/jar jar /opt/jdk1.8.0_91/bin/jar 2
+➜  ~ alternatives --install /usr/bin/javac javac /opt/jdk1.8.0_91/bin/javac 2
+➜  ~ alternatives --set jar /opt/jdk1.8.0_91/bin/jar
+➜  ~ alternatives --set javac /opt/jdk1.8.0_91/bin/javac
+ ~~~
+ 
+ **Mysql Init**
+ 
+ ~~~
+➜  ~ mysql -u root -p
+➜  ~ CREATE USER 'kanban'@'localhost' IDENTIFIED BY 'kanban';
+➜  ~ CREATE DATABASE kanban;
+➜  ~ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,DROP,ALTER,INDEX on kanban.* TO 	'kanban'@'localhost' IDENTIFIED BY 'kanban';
+➜  ~ flush privileges;
+
+➜  ~ mysql -u root -p
+➜  ~ CREATE USER 'kanban'@'%' IDENTIFIED BY 'kanban';
+➜  ~ CREATE DATABASE kanban;
+➜  ~ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,DROP,ALTER,INDEX on kanban.* TO 	'kanban'@'%' IDENTIFIED BY 'kanban';
+➜  ~ flush privileges;
+ ~~~
+ 
+ **更新jar配置**
+ 
+ ~~~
+➜  ~ /opt/jdk1.8.0_91/bin/jar xvf st.jar application.properties   #取出
+➜  ~ /opt/jdk1.8.0_91/bin/jar uvf st.jar application.properties  #更新
+ ~~~  
+ 
+ **代理haproxy的配置**
+ 
+ ~~~
+➜  ~ rpm -ivh haproxy-1.4.22-3.el6.x86_64.rpm
+➜  ~ cd /etc/haproxy/
+ ~~~
+ 
+ ~~~
+defaults
+    mode                    http
+    log                     global
+    option                  httplog
+    option                  dontlognull
+    option http-server-close
+    option forwardfor       except 127.0.0.0/8
+    option                  redispatch
+    retries                 3
+    timeout http-request    10s
+    timeout queue           1m
+    timeout connect         10s
+    timeout client          1m
+    timeout server          1m
+    timeout http-keep-alive 10s
+    timeout check           10s
+    maxconn                 3000
+frontend  main *:80
+    #acl url_static       path_beg       -i /static /images /javascript /stylesheets
+    #acl url_static       path_end       -i .jpg .gif .png .css .js
+    
+    use_backend mockserver          if { path_beg -i /mockserver-demo }
+    use_backend vaa          if { path_beg -i /api/v1/vaa }
+    use_backend stats          if { path_sub -i /stats/ }
+    default_backend             app
+
+#---------------------------------------------------------------------
+# static backend for serving up images, stylesheets and such
+#---------------------------------------------------------------------
+backend static
+    balance     roundrobin
+    server      static 127.0.0.1:4331 check
+
+#---------------------------------------------------------------------
+# round robin balancing between the various backends
+#---------------------------------------------------------------------
+backend app
+    server  app1 localhost:8880 check
+backend vaa
+    server  app1 localhost:8884 check
+backend stats
+    server  app1 localhost:8888 check
+backend mockserver
+    server  app1 172.27.18.207:8282 check
+ ~~~
+
+ ~~~
+➜  ~ /etc/init.d/haproxy start
+➜  ~ 
+➜  ~ 
+ ~~~
