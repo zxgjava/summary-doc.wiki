@@ -241,8 +241,9 @@ backend mockserver
  
 ##4、内网安装注意事项
  ~~~
-1、mysql配置
-2、jira实例配置
-3、邮件服务配置
-4、是否发送邮件
+1、mysql配置:统计服务
+2、jira实例配置:kanban服务和RBAC服务
+3、邮件服务配置：RBAC服务
+4、是否发送邮件：RBAC服务
+5、ali oos服务配置（头像）：kanban主服务
  ~~~
