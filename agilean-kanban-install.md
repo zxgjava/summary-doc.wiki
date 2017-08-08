@@ -1,4 +1,4 @@
-#Agilean Kanban安装指南
+#VKanban安装指南
 ##1、环境准备
 名称		|版本		|备注
 ----------|---------|------|
@@ -53,11 +53,13 @@ VAA			|8884		|Redis[4]	|VAA服务
  >* password:kanban
  
 ~~~
+DROP TABLE IF EXISTS `kb_event`;
 CREATE TABLE `kb_event` (
   `id` char(36) DEFAULT NULL,
   `board_id` char(36) DEFAULT NULL,
   `stream_id` char(36) DEFAULT NULL,
   `unit_id` char(36) DEFAULT NULL,
+  `service_id` char(36) DEFAULT NULL,
   `step_id` char(36) DEFAULT NULL,
   `from_status_id` char(36) DEFAULT NULL,
   `to_status_id` char(36) DEFAULT NULL,
@@ -67,22 +69,16 @@ CREATE TABLE `kb_event` (
   `abandon` tinyint(1) DEFAULT '0'
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8;
 
-CREATE TABLE `kb_unit` (
-  `board_id` char(36) DEFAULT NULL,
-  `stream_id` char(36) DEFAULT NULL,
-  `unit_id` char(36) DEFAULT NULL,
-  `lead_time` smallint(6) DEFAULT NULL,
-  `create_dttm` timestamp NULL DEFAULT NULL,
-  `start_dttm` timestamp NULL DEFAULT NULL,
-  `end_dttm` timestamp NULL DEFAULT NULL
-) ENGINE=MyISAM DEFAULT CHARSET=utf8;
-
-
+-- ----------------------------
+--  Table structure for `kb_res_event`
+-- ----------------------------
+DROP TABLE IF EXISTS `kb_res_event`;
 CREATE TABLE `kb_res_event` (
   `id` char(36) DEFAULT NULL,
   `board_id` char(36) DEFAULT NULL,
   `stream_id` char(36) DEFAULT NULL,
   `unit_id` char(36) DEFAULT NULL,
+  `service_id` char(36) DEFAULT NULL,
   `step_id` char(36) DEFAULT NULL,
   `status_id` char(36) DEFAULT NULL,
   `resource` varchar(200) DEFAULT NULL,
@@ -92,11 +88,30 @@ CREATE TABLE `kb_res_event` (
   `abandon` tinyint(1) DEFAULT '0'
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8;
 
+-- ----------------------------
+--  Table structure for `kb_unit`
+-- ----------------------------
+DROP TABLE IF EXISTS `kb_unit`;
+CREATE TABLE `kb_unit` (
+  `board_id` char(36) DEFAULT NULL,
+  `stream_id` char(36) DEFAULT NULL,
+  `unit_id` char(36) DEFAULT NULL,
+  `service_id` char(36) DEFAULT NULL,
+  `lead_time` smallint(6) DEFAULT NULL,
+  `create_dttm` timestamp NULL DEFAULT NULL,
+  `start_dttm` timestamp NULL DEFAULT NULL,
+  `end_dttm` timestamp NULL DEFAULT NULL
+) ENGINE=MyISAM DEFAULT CHARSET=utf8;
 
+-- ----------------------------
+--  Table structure for `kb_work`
+-- ----------------------------
+DROP TABLE IF EXISTS `kb_work`;
 CREATE TABLE `kb_work` (
   `board_id` char(36) DEFAULT NULL,
   `stream_id` char(36) DEFAULT NULL,
   `unit_id` char(36) DEFAULT NULL,
+  `service_id` char(36) DEFAULT NULL,
   `step_id` char(36) DEFAULT NULL,
   `status_id` char(36) DEFAULT NULL,
   `resource` varchar(200) DEFAULT NULL,
@@ -106,6 +121,8 @@ CREATE TABLE `kb_work` (
   `canceled` tinyint(1) DEFAULT '0',
   `abandon` tinyint(1) DEFAULT '0'
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8;
+
+SET FOREIGN_KEY_CHECKS = 1;
 
 ~~~
 
@@ -169,6 +186,12 @@ CREATE TABLE `kb_work` (
 ➜  ~ CREATE USER 'kanban'@'%' IDENTIFIED BY 'kanban';
 ➜  ~ CREATE DATABASE kanban;
 ➜  ~ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,DROP,ALTER,INDEX on kanban.* TO 	'kanban'@'%' IDENTIFIED BY 'kanban';
+➜  ~ flush privileges;
+
+➜  ~ mysql -u root -p
+➜  ~ CREATE USER 'confluence'@'%' IDENTIFIED BY 'confluence';
+➜  ~ CREATE DATABASE confluence;
+➜  ~ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,DROP,ALTER,INDEX on confluence.* TO 	'confluence'@'%' IDENTIFIED BY 'confluence';
 ➜  ~ flush privileges;
  ~~~
  
@@ -247,3 +270,113 @@ backend mockserver
 4、是否发送邮件：RBAC服务
 5、ali oos服务配置（头像）：kanban主服务
  ~~~
+
+##5、备份redis和mysql、计划
+ 
+###1）、计划
+~~~
+crontab -e
+0 * * * * /root/db_bak.sh  #每小时的0分执行脚本（分、小时、天、月、年）
+0 3 * * * /root/db_bak.sh  #每天的3点0分执行脚本
+~~~
+
+###2）、备份脚本
+1、mysql_bak.sh
+
+~~~
+# /bin/bash
+DB_NAME="kanban"
+DB_USER="****"
+DB_PASS="****"
+BIN_DIR="/usr/bin"
+BACK_DIR="/data/backdata"
+DATE="mysql-`date +'%Y%m%d-%H:%M:%S'`"
+LogFile="$BACK_DIR"/mysql_dump.log #日志记录保存的目录
+BackNewFile=$DATE.sql
+
+$BIN_DIR/mysqldump --opt --force -u$DB_USER  -p$DB_PASS $DB_NAME > $BACK_DIR/$DATE.sql
+
+
+echo -----------------------"$(date +"%y-%m-%d %H:%M:%S")"----------------------- >> $LogFile 
+
+
+
+echo  createFile:"$BackNewFile" >> $LogFile
+
+
+#find "/data/backdata/" -cmin +20 -type f -name "*.sql" -print > mysql_deleted.txt
+#-ctime表示创建时间，这里表示删除创建时间为多少天之前的文件，也就是结果只保留多少天的数据
+find "/data/backdata/" -ctime +20 -type f -name "*.sql" -print > mysql_deleted.txt
+
+echo -e "delete files:\n" >> $LogFile 
+
+#循环删除匹配到的文件
+cat mysql_deleted.txt | while read LINE
+do
+    rm -rf $LINE
+    echo $LINE>> $LogFile
+done
+
+
+echo "---------------------------------------------------------------" >> $LogFile
+~~~
+
+
+2、redis_bak.sh
+
+~~~
+# /bin/bash
+REDIS_DIR="/opt/redis-3.2.0"
+BACK_DIR="/data/backdata"
+DATE="redis-`date +'%Y%m%d-%H:%M:%S'`"
+LogFile="$BACK_DIR"/redis_dump.log #日志记录保存的目录
+BackNewFile=$DATE.sql
+
+cd $REDIS_DIR
+./src/redis-cli
+save
+exit
+echo ---------"save last key"---------- >> $LogFile
+
+cp dump.rdb $BACK_DIR/$DATE.rdb
+echo ---------"$(date +"%y-%m-%d %H:%M:%S")"---------- >> $LogFile 
+
+
+
+echo  createFile:"$BackNewFile" >> $LogFile
+
+
+#find "/data/backdata/" -cmin +20 -type f -name "*.rdb" -print > redis_deleted.txt
+#-ctime表示创建时间，这里表示删除创建时间为多少天之前的文件，也就是结果只保留多少天的数据
+find "/data/backdata/" -ctime +20 -type f -name "*.rdb" -print > redis_deleted.txt
+
+echo -e "delete files:\n" >> $LogFile 
+
+#循环删除匹配到的文件
+cat redis_deleted.txt | while read LINE
+do
+    rm -rf $LINE
+    echo $LINE>> $LogFile
+done
+
+echo "-------------------备份完成-----------------" >> $LogFile
+~~~
+
+3、db_bak.sh
+
+~~~
+# /bin/bash
+cd /root
+./mysql_bak.sh
+./redis_bak.sh
+~~~
+
+##6、卡片活动历史
+事件			|描述		|
+-------------|---------|
+开始工作		|记录用户开始工作，生成一条记录|
+暂停工作		|更新开始工作时生成的一条记录，结束原因记录为“Paused”|
+阻塞			|1、已经开始工作，更新开始工作时生成的一条记录，结束原因记录为“Blocked”；2、未开始工作，生成一条记录|
+解除阻塞		|更新阻塞时生成的一条记录，结束原因记录为“Unblocked”|
+移动卡片（向后）		|更新开始工作时生成的一条记录，结束原因记录为“Done”|
+移动卡片（向前回滚）		|卡片回滚，删除目标列往后的所有事件记录|
